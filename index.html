@@ -458,7 +458,12 @@ textarea::placeholder{color:#bbb}
 var profile=null, targets={cal:2000,pro:50,carb:250,fat:55};
 var scanResult=null, imgB64=null, imgMime='image/jpeg';
 var gKey='', grKey='';
-var TODAY=new Date().toISOString().slice(0,10);
+// ── localDate: 用本地時間，避免 UTC 時差導致日期錯誤 ──
+function localDate(d){
+  d=d||new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+var TODAY=localDate();
 var calYear=new Date().getFullYear(), calMonth=new Date().getMonth();
 
 // ─── MIDNIGHT RESET ───
@@ -468,7 +473,7 @@ var calYear=new Date().getFullYear(), calMonth=new Date().getMonth();
   var ms=midnight-now;
   if(ms<0) ms+=86400000;
   setTimeout(function(){
-    TODAY=new Date().toISOString().slice(0,10);
+    TODAY=localDate();
     if(document.getElementById('pg-cal').classList.contains('on')) renderCalendar();
     scheduleReset();
   }, ms);
@@ -779,7 +784,7 @@ function renderCalendar(){
   DAYS_TW.forEach(d=>{var el=document.createElement('div');el.className='cal-dow';el.textContent=d;grid.appendChild(el);});
   var first=new Date(calYear,calMonth,1).getDay();
   var daysInMonth=new Date(calYear,calMonth+1,0).getDate();
-  var todayStr=new Date().toISOString().slice(0,10);
+  var todayStr=localDate();
 
   for(var i=0;i<first;i++){var blank=document.createElement('div');blank.className='cal-day empty';grid.appendChild(blank);}
 
@@ -830,7 +835,8 @@ function showDayDetail(date){
   var totF=log.reduce((a,i)=>a+(i.fat||0),0);
   var avgSc=log.length?Math.round(log.reduce((a,i)=>a+(i.score||0),0)/log.length):0;
 
-  var dateLabel=new Date(date+'T00:00:00').toLocaleDateString('zh-TW',{month:'long',day:'numeric',weekday:'short'});
+  var parts2=date.split('-');
+  var dateLabel=new Date(+parts2[0],+parts2[1]-1,+parts2[2]).toLocaleDateString('zh-TW',{month:'long',day:'numeric',weekday:'short'});
   var em=['🍱','🍜','🍚','🍔','🥗','🧋','🍣','🥣','🍛','🍝'];
 
   var html='<div class="day-detail">';
@@ -874,17 +880,21 @@ function delLog(date,id){
 
 // ─── WEEKLY / MONTHLY SUMMARY ───
 function getWeekDates(){
-  var dates=[],now=new Date(),dow=now.getDay();
-  for(var i=dow;i>=0;i--){var d=new Date(now);d.setDate(now.getDate()-i);dates.push(d.toISOString().slice(0,10));}
-  // fill to 7 days
-  while(dates.length<7){var last=new Date(dates[dates.length-1]+'T00:00:00');last.setDate(last.getDate()+1);dates.push(last.toISOString().slice(0,10));}
-  return dates.slice(0,7);
+  // 從本週日到本週六，共7天，全部用本地時間
+  var now=new Date(), dow=now.getDay(), dates=[];
+  for(var i=0;i<7;i++){
+    var d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-dow+i);
+    dates.push(localDate(d));
+  }
+  return dates; // 固定7天，不會重複
 }
 
 function getMonthDates(){
-  var dates=[],y=new Date().getFullYear(),m=new Date().getMonth();
-  var days=new Date(y,m+1,0).getDate();
-  for(var d=1;d<=days;d++){dates.push(y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'));}
+  var now=new Date(),y=now.getFullYear(),m=now.getMonth();
+  var days=new Date(y,m+1,0).getDate(), dates=[];
+  for(var d=1;d<=days;d++){
+    dates.push(localDate(new Date(y,m,d)));
+  }
   return dates;
 }
 
@@ -918,7 +928,10 @@ function buildSummaryPanel(dates,label){
     var date=dates[i];
     var barH=d?Math.round((d.c/maxCal)*70)+10:4;
     var bcls=d?(d.sc>=80?'g':d.sc>=50?'y':'r'):'b';
-    var lbl=MONTH_SHORT?String(new Date(date+'T00:00:00').getDate()):DOW_SHORT[new Date(date+'T00:00:00').getDay()];
+    // Parse date string safely in local time
+    var parts=date.split('-'),dy=+parts[0],dm=+parts[1]-1,dd=+parts[2];
+    var dateObj=new Date(dy,dm,dd);
+    var lbl=MONTH_SHORT?String(dd):DOW_SHORT[dateObj.getDay()];
     barHTML+='<div class="bc-col">';
     barHTML+='<div class="bc-bar-wrap"><div class="bc-bar '+bcls+'" style="height:'+barH+'px"></div></div>';
     barHTML+='<div class="bc-label">'+lbl+'</div>';
